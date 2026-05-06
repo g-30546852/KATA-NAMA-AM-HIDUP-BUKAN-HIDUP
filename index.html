@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="ms">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jom Kenal Kata Nama Am!</title>
+    
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/hands/hands.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+
+    <style>
+        :root {
+            --primary-gradient: linear-gradient(135deg, #ff9a9e 0%, #fad0c4 99%, #fad0c4 100%);
+            --right-color: #4CAF50;
+            --left-color: #2196F3;
+            --font-main: 'Comic Sans MS', 'Chalkboard SE', 'cursive';
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: var(--font-main);
+            background: var(--primary-gradient);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            overflow: hidden;
+        }
+
+        /* --- UI Panels --- */
+        #game-header {
+            text-align: center;
+            padding: 15px;
+            background: rgba(255, 255, 255, 0.8);
+            border-bottom-left-radius: 30px;
+            border-bottom-right-radius: 30px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.1);
+            width: 80%;
+            z-index: 10;
+        }
+
+        h1 { color: #d81b60; margin: 0; font-size: 2.5rem; text-shadow: 2px 2px #fff; }
+        p { color: #444; font-size: 1.2rem; margin: 5px 0; font-weight: bold; }
+
+        /* --- Main Content Area --- */
+        #main-stage {
+            flex: 1;
+            display: flex;
+            justify-content: space-around;
+            align-items: center;
+            width: 100%;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+
+        .answer-panel {
+            width: 20%;
+            height: 200px;
+            border-radius: 20px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            font-size: 1.5rem;
+            font-weight: bold;
+            color: white;
+            transition: all 0.3s;
+            border: 8px solid transparent;
+            text-align: center;
+            padding: 10px;
+        }
+
+        #panel-left { background-color: var(--left-color); box-shadow: -10px 10px 0px #1565C0; }
+        #panel-right { background-color: var(--right-color); box-shadow: 10px 10px 0px #2E7D32; }
+
+        .active-selection {
+            transform: scale(1.1);
+            border-color: #ffeb3b !important;
+            box-shadow: 0 0 30px #ffeb3b !important;
+        }
+
+        /* --- Image Frame --- */
+        #question-box {
+            width: 45%;
+            background: white;
+            border: 12px solid #ffeb3b;
+            border-radius: 30px;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            box-shadow: 0 15px 35px rgba(0,0,0,0.2);
+            position: relative;
+        }
+
+        #question-img {
+            width: 100%;
+            height: 300px;
+            object-fit: contain;
+            border-radius: 15px;
+            background: #f9f9f9;
+        }
+
+        #question-text {
+            font-size: 2rem;
+            margin-top: 15px;
+            color: #333;
+        }
+
+        /* --- Camera & Detection --- */
+        #camera-container {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            width: 200px;
+            height: 150px;
+            border-radius: 15px;
+            overflow: hidden;
+            border: 4px solid white;
+            background: #000;
+            transform: scaleX(-1); /* Mirror view */
+        }
+        #output_canvas { width: 100%; height: 100%; }
+
+        /* --- Overlays & Feedback --- */
+        #feedback-overlay {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(255,255,255,0.8);
+            display: none;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            font-size: 5rem;
+            z-index: 100;
+        }
+
+        #start-screen, #result-screen {
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: var(--primary-gradient);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 200;
+        }
+
+        .btn {
+            padding: 20px 50px;
+            font-size: 2rem;
+            background: #d81b60;
+            color: white;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 8px 0 #880e4f;
+        }
+
+        .btn:active { transform: translateY(4px); box-shadow: 0 4px 0 #880e4f; }
+
+        .progress-container { width: 100%; background: #ddd; height: 20px; border-radius: 10px; margin-top: 10px; }
+        #progress-bar { width: 0%; height: 100%; background: #ffeb3b; border-radius: 10px; transition: width 0.1s; }
+    </style>
+</head>
+<body>
+
+    <div id="start-screen">
+        <h1 style="font-size: 4rem;">Jom Kenal Kata Nama Am! 🐱</h1>
+        <p style="font-size: 1.8rem; margin: 20px;">Sila benarkan akses kamera untuk bermain.</p>
+        <button class="btn" onclick="initGame()">MULA BERMAIN</button>
+    </div>
+
+    <div id="game-header">
+        <h1 id="title">Jom Kenal Kata Nama Am! ⭐</h1>
+        <p>Tangan KANAN = YA (Hidup) | Tangan KIRI = TIDAK (Bukan Hidup)</p>
+        <div id="score-text" style="font-size: 1.5rem;">Soalan: <span id="q-num">1</span>/5 | Markah: <span id="score">0</span></div>
+    </div>
+
+    <div id="main-stage">
+        <div id="panel-left" class="answer-panel">
+            <span>TIDAK</span>
+            <span style="font-size: 3rem;">❌</span>
+            <small>Bukan Hidup</small>
+        </div>
+
+        <div id="question-box">
+            <img id="question-img" src="" alt="Soalan">
+            <div id="question-text">Adakah ini benda hidup?</div>
+            <div class="progress-container"><div id="progress-bar"></div></div>
+        </div>
+
+        <div id="panel-right" class="answer-panel">
+            <span>YA</span>
+            <span style="font-size: 3rem;">✅</span>
+            <small>Benda Hidup</small>
+        </div>
+    </div>
+
+    <div id="camera-container">
+        <video id="input_video" style="display:none;"></video>
+        <canvas id="output_canvas"></canvas>
+    </div>
+
+    <div id="feedback-overlay">
+        <div id="feedback-emoji"></div>
+        <div id="feedback-text"></div>
+    </div>
+
+    <div id="result-screen" style="display:none;">
+        <h1 style="font-size: 4rem;">Syabas! 🎉</h1>
+        <div id="final-score" style="font-size: 3rem; margin: 20px;">Markah Anda: 0/50</div>
+        <button class="btn" onclick="location.reload()">MAIN LAGI</button>
+    </div>
+
+    <script>
+        // --- Questions Database ---
+        const questionBank = [
+            { id: 1, name: "Kucing", isLiving: true, img: "https://images.unsplash.com/photo-1514888286974-6c03e2ca1dba?w=800" },
+            { id: 2, name: "Pokok", isLiving: true, img: "https://images.unsplash.com/photo-1501004318641-b39e6451bec6?w=800" },
+            { id: 3, name: "Kerusi", isLiving: false, img: "https://images.unsplash.com/photo-1503602642458-232111445657?w=800" },
+            { id: 4, name: "Kereta", isLiving: false, img: "https://images.unsplash.com/photo-1494976388531-d1058494cdd8?w=800" },
+            { id: 5, name: "Burung", isLiving: true, img: "https://images.unsplash.com/photo-1444464666168-49d633b86797?w=800" }
+        ];
+
+        let currentQIndex = 0;
+        let score = 0;
+        let detectionEnabled = false;
+        let holdTimer = 0;
+        const HOLD_THRESHOLD = 25; // roughly 0.7 - 1 second depending on frame rate
+
+        // --- Audio Context for SFX ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playTone(freq, type, duration) {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.value = freq;
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        const playCorrect = () => { playTone(600, 'sine', 0.2); setTimeout(() => playTone(800, 'sine', 0.3), 100); };
+        const playWrong = () => { playTone(200, 'square', 0.4); };
+
+        // --- AI Hand Logic ---
+        const videoElement = document.getElementById('input_video');
+        const canvasElement = document.getElementById('output_canvas');
+        const canvasCtx = canvasElement.getContext('2d');
+
+        const hands = new Hands({
+            locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/hands/${file}`
+        });
+
+        hands.setOptions({
+            maxNumHands: 1,
+            modelComplexity: 1,
+            minDetectionConfidence: 0.7,
+            minTrackingConfidence: 0.5
+        });
+
+        hands.onResults(onResults);
+
+        function onResults(results) {
+            canvasCtx.save();
+            canvasCtx.clearRect(0, 0, canvasElement.width, canvasElement.height);
+            canvasCtx.drawImage(results.image, 0, 0, canvasElement.width, canvasElement.height);
+
+            if (results.multiHandLandmarks && results.multiHandLandmarks.length > 0 && detectionEnabled) {
+                const landmarks = results.multiHandLandmarks[0];
+                const handedness = results.multiHandedness[0].label; // Left or Right (Mirrored)
+                
+                // Logic: In mirrored camera, 'Left' label = User's actual Right Hand
+                const isUserRightHand = (handedness === 'Left'); 
+                const yPos = landmarks[9].y; // Middle finger base
+
+                if (yPos < 0.6) { // Hand is raised high enough
+                    if (isUserRightHand) {
+                        highlightPanel('right');
+                    } else {
+                        highlightPanel('left');
+                    }
+                } else {
+                    resetSelection();
+                }
+            } else {
+                resetSelection();
+            }
+            canvasCtx.restore();
+        }
+
+        function highlightPanel(side) {
+            resetSelection();
+            const panel = document.getElementById(`panel-${side}`);
+            panel.classList.add('active-selection');
+            
+            holdTimer++;
+            document.getElementById('progress-bar').style.width = (holdTimer / HOLD_THRESHOLD * 100) + "%";
+
+            if (holdTimer >= HOLD_THRESHOLD) {
+                checkAnswer(side === 'right');
+            }
+        }
+
+        function resetSelection() {
+            document.getElementById('panel-left').classList.remove('active-selection');
+            document.getElementById('panel-right').classList.remove('active-selection');
+            holdTimer = 0;
+            document.getElementById('progress-bar').style.width = "0%";
+        }
+
+        // --- Game Flow ---
+        function initGame() {
+            document.getElementById('start-screen').style.display = 'none';
+            const camera = new Camera(videoElement, {
+                onFrame: async () => { await hands.send({image: videoElement}); },
+                width: 640, height: 480
+            });
+            camera.start();
+            loadQuestion();
+        }
+
+        function loadQuestion() {
+            if (currentQIndex >= questionBank.length) {
+                showFinalResults();
+                return;
+            }
+            detectionEnabled = true;
+            const q = questionBank[currentQIndex];
+            document.getElementById('q-num').innerText = currentQIndex + 1;
+            document.getElementById('question-img').src = q.img;
+            document.getElementById('feedback-overlay').style.display = 'none';
+        }
+
+        function checkAnswer(userPickedRight) {
+            detectionEnabled = false;
+            const correct = questionBank[currentQIndex].isLiving;
+            const isCorrect = (userPickedRight === correct);
+
+            const overlay = document.getElementById('feedback-overlay');
+            const fbText = document.getElementById('feedback-text');
+            const fbEmoji = document.getElementById('feedback-emoji');
+
+            overlay.style.display = 'flex';
+            if (isCorrect) {
+                score += 10;
+                fbText.innerText = "Betul! Hebat! 🌟";
+                fbText.style.color = "#4CAF50";
+                fbEmoji.innerText = "✅";
+                playCorrect();
+            } else {
+                fbText.innerText = "Cuba Lagi! 💪";
+                fbText.style.color = "#f44336";
+                fbEmoji.innerText = "❌";
+                playWrong();
+            }
+            document.getElementById('score').innerText = score;
+
+            setTimeout(() => {
+                currentQIndex++;
+                loadQuestion();
+            }, 2000);
+        }
+
+        function showFinalResults() {
+            document.getElementById('result-screen').style.display = 'flex';
+            document.getElementById('final-score').innerText = `Markah Anda: ${score} / 50`;
+        }
+    </script>
+</body>
+</html>
